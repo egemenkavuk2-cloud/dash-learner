@@ -8,9 +8,9 @@
 	},
 	"id": "egemen.dash-learner",
 	"name": "Dash Learner",
-	"version": "v0.1.1",
+	"version": "v0.2.0",
 	"developer": "Egemen",
-	"description": "A small bot that learns from its own deaths and gets better at cube sections over time.",
+	"description": "A bot that learns from its own deaths and gets better at every game mode over time.",
 	"settings": {
 		"enabled": {
 			"type": "bool",
@@ -25,6 +25,17 @@
 			"default": 1.0,
 			"min": 0.5,
 			"max": 4.0,
+			"control": {
+				"slider": true
+			}
+		},
+		"explore": {
+			"type": "float",
+			"name": "Exploration",
+			"description": "How often the bot tries a random action instead of what it learned. Lower values make it play its best known line, higher values make it learn faster.",
+			"default": 0.05,
+			"min": 0.0,
+			"max": 0.4,
 			"control": {
 				"slider": true
 			}
