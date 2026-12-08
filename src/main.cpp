@@ -159,8 +159,8 @@ class $modify(LearnerLayer, PlayLayer) {
 
 	void setHold(bool on) {
 		if (on == g.holding) return;
-		if (on) this->pushButton(1, true);
-		else    this->releaseButton(1, true);
+		if (on) m_player1->pushButton(PlayerButton::Jump);
+		else    m_player1->releaseButton(PlayerButton::Jump);
 		g.holding = on;
 	}
 
@@ -219,7 +219,7 @@ class $modify(LearnerLayer, PlayLayer) {
 
 		// A cube or UFO tap lasts exactly one frame.
 		if (g.releasePending) {
-			this->releaseButton(1, true);
+			m_player1->releaseButton(PlayerButton::Jump);
 			g.releasePending = false;
 		}
 
@@ -268,7 +268,7 @@ class $modify(LearnerLayer, PlayLayer) {
 		if (mode == MODE_SHIP) {
 			setHold(action == JUMP);     // hold = fly up, release = fall
 		} else if (action == JUMP) {
-			this->pushButton(1, true);   // cube / ufo tap
+			m_player1->pushButton(PlayerButton::Jump);   // cube / ufo tap
 			g.releasePending = true;
 		}
 	}
