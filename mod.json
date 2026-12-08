@@ -1,0 +1,39 @@
+{
+	"geode": "5.10.1",
+	"gd": {
+		"win": "2.2081",
+		"android": "2.2081",
+		"mac": "2.2081",
+		"ios": "2.2081"
+	},
+	"id": "egemen.dash-learner",
+	"name": "Dash Learner",
+	"version": "v0.1.0",
+	"developer": "Egemen",
+	"description": "A small bot that learns from its own deaths and gets better at cube sections over time.",
+	"settings": {
+		"enabled": {
+			"type": "bool",
+			"name": "Bot enabled",
+			"description": "Let the learner play. Turn off to play yourself.",
+			"default": false
+		},
+		"train-speed": {
+			"type": "float",
+			"name": "Training speed",
+			"description": "Game speed multiplier while the bot plays. Faster devices can handle higher values; if the game stutters or physics feel off, lower it.",
+			"default": 1.0,
+			"min": 0.5,
+			"max": 4.0,
+			"control": {
+				"slider": true
+			}
+		},
+		"reset-brain": {
+			"type": "bool",
+			"name": "Forget everything on next start",
+			"description": "Deletes the learned table the next time the game loads.",
+			"default": false
+		}
+	}
+}
