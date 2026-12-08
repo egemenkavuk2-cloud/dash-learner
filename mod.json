@@ -1,5 +1,5 @@
 {
-	"geode": "5.10.1",
+	"geode": "6.1.0",
 	"gd": {
 		"win": "2.2091",
 		"android": "2.2091",
@@ -8,7 +8,7 @@
 	},
 	"id": "egemen.dash-learner",
 	"name": "Dash Learner",
-	"version": "v0.1.0",
+	"version": "v0.1.1",
 	"developer": "Egemen",
 	"description": "A small bot that learns from its own deaths and gets better at cube sections over time.",
 	"settings": {

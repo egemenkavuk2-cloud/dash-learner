@@ -13,19 +13,21 @@
 //   * The table is relative (distance/height), not per-level, so what it learns on
 //     one level carries over to others. It is saved to disk between sessions.
 //
-// Known limits (v0.3): cube, ship and UFO only. Reacts only to hazard objects
+// Known limits: cube, ship and UFO only. Reacts only to hazard objects
 // (spikes, saws). Understands gravity portals. Ignores blocks, orbs, pads, ball,
 // wave, robot, spider and swing. It is a baseline, not a finished level-beater.
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/utils/file.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <random>
+#include <span>
 #include <vector>
 
 using namespace geode::prelude;
@@ -47,10 +49,20 @@ namespace {
 	struct Hazard   { float x, y; };
 	struct Decision { int state; int action; };
 
+	// The decision that was taken closest to the hazard we are currently facing.
+	// That is the one that actually decided whether the hazard was cleared or not,
+	// so it is the one that gets rewarded or punished.
+	struct Focus {
+		int   state  = -1;
+		int   action = WAIT;
+		float bestDx = 1e9f;
+	};
+
 	struct Brain {
 		std::array<std::array<float, 2>, N_STATES> q{};
 		std::vector<Hazard>   hazards;
 		std::vector<Decision> log;      // decisions made since the last reward
+		Focus                focus;     // decision closest to the current hazard
 		size_t next = 0;                // index of the next hazard ahead
 		int    deaths = 0;
 		bool   releasePending = false;  // a one-frame tap must be released
@@ -59,7 +71,7 @@ namespace {
 		std::mt19937 rng{std::random_device{}()};
 	} g;
 
-	std::filesystem::path brainPath() {
+	auto brainPath() {
 		return Mod::get()->getSaveDir() / "qtable.bin";
 	}
 
@@ -71,31 +83,27 @@ namespace {
 	}
 
 	void saveBrain() {
-		std::ofstream f(brainPath(), std::ios::binary | std::ios::trunc);
-		if (!f) return;
-		f.write(reinterpret_cast<const char*>(&g.deaths), sizeof(g.deaths));
-		f.write(reinterpret_cast<const char*>(g.q.data()), sizeof(g.q));
+		std::vector<uint8_t> buf(sizeof(g.deaths) + sizeof(g.q));
+		std::memcpy(buf.data(), &g.deaths, sizeof(g.deaths));
+		std::memcpy(buf.data() + sizeof(g.deaths), g.q.data(), sizeof(g.q));
+		(void)geode::utils::file::writeBinary(brainPath(), std::span<const uint8_t>(buf));
 	}
 
 	void loadBrain() {
 		initBrain();
 		if (Mod::get()->getSettingValue<bool>("reset-brain")) {
 			std::error_code ec;
-			std::filesystem::remove(brainPath(), ec);
+			std::filesystem::remove(std::filesystem::path(brainPath().string()), ec);
 			Mod::get()->setSettingValue<bool>("reset-brain", false);
 			return;
 		}
-		std::ifstream f(brainPath(), std::ios::binary);
-		if (!f) return;
-		int deaths = 0;
-		decltype(g.q) q{};
-		f.read(reinterpret_cast<char*>(&deaths), sizeof(deaths));
-		f.read(reinterpret_cast<char*>(q.data()), sizeof(q));
-		// Old save files have a different size, so the read fails and they are ignored.
-		if (f) {
-			g.deaths = deaths;
-			g.q = q;
-		}
+		auto res = geode::utils::file::readBinary(brainPath());
+		if (!res) return;
+		auto const& buf = *res;
+		// Old save files have a different size, so they are ignored.
+		if (buf.size() != sizeof(g.deaths) + sizeof(g.q)) return;
+		std::memcpy(&g.deaths, buf.data(), sizeof(g.deaths));
+		std::memcpy(g.q.data(), buf.data() + sizeof(g.deaths), sizeof(g.q));
 	}
 
 	// -1 means a mode the bot does not handle yet.
@@ -117,13 +125,20 @@ namespace {
 		if (g.log.size() < LOG_LIMIT) g.log.push_back({state, action});
 	}
 
-	// Move every logged (state, action) pair towards reward r, then clear the log.
+	// Move the remembered decisions towards reward r, then clear the log.
 	void applyReward(float r) {
 		for (auto const& d : g.log) {
+			if (g.focus.state >= 0 && d.state == g.focus.state && d.action == g.focus.action) continue;
 			float& v = g.q[d.state][d.action];
 			v += ALPHA * (r - v);
 		}
+		if (g.focus.state >= 0) {
+			// The decision closest to the hazard carries the most weight.
+			float& v = g.q[g.focus.state][g.focus.action];
+			v += ALPHA * (r - v);
+		}
 		g.log.clear();
+		g.focus = {};
 	}
 
 	float epsilon() {
@@ -158,6 +173,7 @@ class $modify(LearnerLayer, PlayLayer) {
 	};
 
 	void setHold(bool on) {
+		if (!m_player1) return;
 		if (on == g.holding) return;
 		if (on) m_player1->pushButton(PlayerButton::Jump);
 		else    m_player1->releaseButton(PlayerButton::Jump);
@@ -169,6 +185,7 @@ class $modify(LearnerLayer, PlayLayer) {
 
 		g.hazards.clear();
 		g.log.clear();
+		g.focus = {};
 		g.next = 0;
 		g.releasePending = false;
 		g.holding = false;
@@ -180,6 +197,13 @@ class $modify(LearnerLayer, PlayLayer) {
 		}
 		std::sort(g.hazards.begin(), g.hazards.end(),
 			[](Hazard const& a, Hazard const& b) { return a.x < b.x; });
+
+		// The level can be set up more than once, so never stack HUD labels.
+		if (m_fields->hud) {
+			m_fields->hud->removeFromParent();
+			m_fields->hud = nullptr;
+		}
+		if (!m_uiLayer) return;
 
 		auto hud = CCLabelBMFont::create("", "bigFont.fnt");
 		hud->setScale(0.3f);
@@ -193,6 +217,7 @@ class $modify(LearnerLayer, PlayLayer) {
 	void resetLevel() {
 		PlayLayer::resetLevel();
 		g.log.clear();
+		g.focus = {};
 		g.next = 0;
 		g.releasePending = false;
 		g.holding = false;
@@ -209,6 +234,8 @@ class $modify(LearnerLayer, PlayLayer) {
 				sched->setTimeScale(1.f);
 				g.timeScaled = false;
 			}
+			// The ship must not keep flying after the bot is turned off.
+			setHold(false);
 			return;
 		}
 		sched->setTimeScale(static_cast<float>(Mod::get()->getSettingValue<double>("train-speed")));
@@ -265,6 +292,11 @@ class $modify(LearnerLayer, PlayLayer) {
 		int action = chooseAction(state);
 		logDecision(state, action);
 
+		// Remember the decision that was made closest to the hazard.
+		if (dx < g.focus.bestDx) {
+			g.focus = {state, action, dx};
+		}
+
 		if (mode == MODE_SHIP) {
 			setHold(action == JUMP);     // hold = fly up, release = fall
 		} else if (action == JUMP) {
@@ -283,6 +315,7 @@ class $modify(LearnerLayer, PlayLayer) {
 				applyReward(-1.f);
 			} else {
 				g.log.clear();
+				g.focus = {};
 			}
 			if (g.deaths % 20 == 0) saveBrain();
 		}
