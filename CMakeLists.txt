@@ -1,10 +1,11 @@
-cmake_minimum_required(VERSION 3.21)
-set(CMAKE_CXX_STANDARD 20)
+cmake_minimum_required(VERSION 3.25)
+# Geode 6 requires C++23.
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(DashLearner VERSION 0.1.0)
+project(DashLearner VERSION 0.1.1)
 
 add_library(${PROJECT_NAME} SHARED src/main.cpp)
 
